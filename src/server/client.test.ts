@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { Effect } from "effect"
 import { FetchHttpClient, HttpClient } from "effect/http"
 import { normalizeValidatedFetchURL, validateFetchURL } from "./fetch.js"
-import { search, searchProvider } from "./search.js"
+import { fitQuery, MAX_QUERY_CHARS, search, searchProvider } from "./search.js"
 
 const originalFetch = globalThis.fetch
 
@@ -20,6 +20,14 @@ describe("fetch URL validation", () => {
   test("rejects credentials and control characters", () => {
     expect(validateFetchURL("https://user:pass@example.com")).toContain("username")
     expect(validateFetchURL("https://example.com/a\nfake")).toContain("control")
+  })
+
+  test("fits a provider query at a word boundary", () => {
+    const query = `${"a".repeat(120)} final-word`
+    const fitted = fitQuery(query)
+    expect([...fitted].length).toBeLessThanOrEqual(MAX_QUERY_CHARS)
+    expect(fitted.endsWith("a")).toBe(true)
+    expect(fitQuery("short query")).toBe("short query")
   })
 
   test("retries typed and provider failures when configured", async () => {

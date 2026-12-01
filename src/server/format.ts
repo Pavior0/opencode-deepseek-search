@@ -30,7 +30,7 @@ export function formatSearchResults(
 ) {
   const header = `DeepSeek search — ${results.length} result${results.length === 1 ? "" : "s"} for ${JSON.stringify(query)}`
   if (results.length === 0) {
-    return `${header}\n\nNo results.`
+    return `${header}\n\nNo results. Try a broader query, remove site:/lang:/after:/before: filters, or check the spelling.`
   }
 
   const sections = results.map((result, index) => {
@@ -60,15 +60,17 @@ export function formatSearchResults(
 
   const footer = options.contentRequested
     ? ""
-    : "\n\nUse deepseek_fetch to read a result URL in full."
+    : "\n\nUse the fetch tool to read a result URL in full."
   return truncateText(
     `${header}\n\n${UNTRUSTED_WEB_CONTENT}\n\n${sections.join("\n\n")}${footer}`,
     options.maxOutputChars,
   )
 }
 
-/** Renders a fetched page with its source and prompt-injection boundary. */
-export function formatFetchResult(title: string, url: string, content: string) {
+/** Renders a fetched page with its source, truncation notice, and prompt-injection boundary. */
+export function formatFetchResult(title: string, url: string, content: string, truncated = false) {
   const heading = title && !content.trimStart().startsWith("#") ? `# ${title}\n\n` : ""
-  return `${heading}Source: ${url}\n\n${UNTRUSTED_WEB_CONTENT}\n\n${content}`
+  const marked = content.trimEnd().endsWith(TRUNCATION_MARKER.trim())
+  const notice = truncated && !marked ? `\n\n${TRUNCATION_MARKER.trim()}` : ""
+  return `${heading}Source: ${url}\n\n${UNTRUSTED_WEB_CONTENT}\n\n${content}${notice}`
 }

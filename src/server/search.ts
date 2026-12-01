@@ -33,6 +33,19 @@ const SearchResponse = Schema.Struct({
 const MAX_SEARCH_RESPONSE_BYTES = 256 * 1024
 const MAX_SEARCH_RESPONSE_BYTES_LIMIT = 16 * 1024 * 1024
 
+export const MAX_QUERY_CHARS = 128
+
+/** Trims a query to the provider limit, preferring a word boundary over a hard cut. */
+export function fitQuery(value: string, maximum = MAX_QUERY_CHARS) {
+  const query = value.trim()
+  if ([...query].length <= maximum) {
+    return query
+  }
+
+  const cut = [...query].slice(0, maximum).join("")
+  return cut.replace(/\s+\S*$/, "").trimEnd() || cut
+}
+
 export type ClientSearchInput = SearchInput & {
   readonly apiKey: string
   readonly baseURL?: string
@@ -63,21 +76,30 @@ const searchRequest = (
 ): Effect.Effect<readonly SearchResult[], DeepSeekError | HttpClientError.HttpClientError> => {
   const query = input.query.trim()
   if (!query) {
-    return Effect.fail(new DeepSeekError({ status: 0, message: "The search query is empty" }))
+    return Effect.fail(
+      new DeepSeekError({
+        status: 0,
+        message: "The search query is empty. Pass a non-empty query, then retry.",
+      }),
+    )
   }
 
-  if ([...query].length > 128) {
+  const queryLength = [...query].length
+  if (queryLength > MAX_QUERY_CHARS) {
     return Effect.fail(
-      new DeepSeekError({ status: 0, message: "The search query must be at most 128 characters" }),
+      new DeepSeekError({
+        status: 0,
+        message: `The search query is ${queryLength} characters; DeepSeek accepts at most ${MAX_QUERY_CHARS}. Shorten it, or remove site:/lang:/after:/before: operators, then retry.`,
+      }),
     )
   }
 
   const oriQuestion = input.oriQuestion?.trim()
-  if (oriQuestion && [...oriQuestion].length > 128) {
+  if (oriQuestion && [...oriQuestion].length > MAX_QUERY_CHARS) {
     return Effect.fail(
       new DeepSeekError({
         status: 0,
-        message: "The original question must be at most 128 characters",
+        message: `The original question is ${[...oriQuestion].length} characters; DeepSeek accepts at most ${MAX_QUERY_CHARS}. Shorten it or omit it, then retry.`,
       }),
     )
   }
@@ -85,7 +107,11 @@ const searchRequest = (
   const localization = input.localization?.trim()
   if (localization && isIP(localization) === 0) {
     return Effect.fail(
-      new DeepSeekError({ status: 0, message: "Localization must be an IPv4 or IPv6 address" }),
+      new DeepSeekError({
+        status: 0,
+        message:
+          "Localization must be an IPv4 or IPv6 address, such as 203.0.113.10. Omit it to use the API default.",
+      }),
     )
   }
 
@@ -117,7 +143,7 @@ function decodeSearchResults(rawResults: readonly unknown[], input: ClientSearch
     return Effect.fail(
       new DeepSeekError({
         status: 0,
-        message: "DeepSeek returned search results without usable HTTP URLs",
+        message: `DeepSeek returned ${rawResults.length} search results but none had usable HTTP URLs. Retry, or use the built-in websearch.`,
         code: "invalid_response",
       }),
     )
@@ -165,12 +191,10 @@ function toResult(
 }
 
 function searchResponseBytes(input: ClientSearchInput) {
-  if (!input.needContent) {
-    return MAX_SEARCH_RESPONSE_BYTES
-  }
-
   const count = clamp(input.count ?? 8, 1, 50)
-  const perResult = (input.maxContentChars ?? 20_000) + (input.maxSummaryChars ?? 4_000) + 4_096
+  const perResult = input.needContent
+    ? (input.maxContentChars ?? 20_000) + (input.maxSummaryChars ?? 4_000) + 4_096
+    : (input.maxSummaryChars ?? 4_000) * 2 + 4_096
   return Math.min(
     MAX_SEARCH_RESPONSE_BYTES_LIMIT,
     Math.max(MAX_SEARCH_RESPONSE_BYTES, count * perResult),
@@ -200,9 +224,7 @@ function clamp(value: number, minimum: number, maximum: number) {
 }
 
 function asDeepSeekError(error: DeepSeekError | HttpClientError.HttpClientError) {
-  if (error instanceof DeepSeekError) {
-    return error
-  }
-
-  return new DeepSeekError({ status: 0, message: error.message, code: "network_error" })
+  return HttpClientError.isHttpClientError(error)
+    ? new DeepSeekError({ status: 0, message: error.message, code: "network_error" })
+    : error
 }

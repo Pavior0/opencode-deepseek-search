@@ -1,5 +1,5 @@
 import { Effect, Schema } from "effect"
-import { HttpClient } from "effect/http"
+import { HttpClient, HttpClientError } from "effect/http"
 import { truncateText } from "./format.js"
 import { DeepSeekError, request } from "./http.js"
 
@@ -40,13 +40,11 @@ export const fetch = (
     MAX_FETCH_RESPONSE_BYTES,
     input.maxRetries ?? 0,
   ).pipe(
-    Effect.mapError((error) => {
-      if (error instanceof DeepSeekError) {
-        return error
-      }
-
-      return new DeepSeekError({ status: 0, message: error.message, code: "network_error" })
-    }),
+    Effect.mapError((error) =>
+      HttpClientError.isHttpClientError(error)
+        ? new DeepSeekError({ status: 0, message: error.message, code: "network_error" })
+        : error,
+    ),
     Effect.map((response) => {
       const content = truncateText(response.content, input.maxFetchChars)
       return {
@@ -65,32 +63,32 @@ export const fetch = (
 export function validateFetchURL(value: string) {
   const trimmed = value.trim()
   if (trimmed.length > 8_192) {
-    return "The URL must be at most 8192 characters"
+    return `The URL is ${trimmed.length} characters; the maximum is 8192. Use a shorter canonical URL, then retry.`
   }
 
   if (CONTROL_CHARS.test(trimmed)) {
-    return "The URL must not contain control characters"
+    return "The URL contains control characters. Remove them and pass a clean absolute URL, then retry."
   }
 
   if (!URL.canParse(trimmed)) {
-    return "The URL is not a valid absolute URL"
+    return "The URL is not a valid absolute URL. Include the scheme, for example https://example.com/page, then retry."
   }
 
   const url = new URL(trimmed)
   if (url.protocol !== "http:" && url.protocol !== "https:") {
-    return "Only HTTP and HTTPS URLs are supported"
+    return `Only http:// and https:// URLs are supported; got "${url.protocol}". Use an http(s) URL, then retry.`
   }
 
   if (!url.hostname) {
-    return "The URL must include a host"
+    return "The URL must include a host, for example https://example.com/page. Fix the URL, then retry."
   }
 
   if (url.username || url.password) {
-    return "The URL must not include a username or password"
+    return "The URL must not include a username or password. Remove them and fetch only public URLs, then retry."
   }
 
   if (url.href.length > 8_192) {
-    return "The URL must be at most 8192 characters after normalization"
+    return `The URL is ${url.href.length} characters after normalization; the maximum is 8192. Shorten it, then retry.`
   }
 
   return undefined

@@ -15,20 +15,18 @@
 插件提供：
 
 - `deepseek` WebSearch provider，接入 OpenCode 内置 `websearch`；
-- 显式 `deepseek_search` 搜索工具；
-- 显式 `deepseek_fetch` 页面抽取工具；
+- 显式 `deepseek.search` 搜索工具；
+- 显式 `deepseek.fetch` 页面抽取工具；
 - 实验性的 OpenCode Desktop GUI，包括会话搜索、来源操作、设置、历史和页面预览。
 
 ## 要求
 
 - 支持 Effect plugin API 的 OpenCode V2；
-- server plugin 需要 `@opencode/plugin` 2.2.0 或更新版本；
+- server plugin 需要 `@opencode/plugin` 2.4.3 或更新版本；
 - GUI 需要包含 experimental GUI host 的 OpenCode Desktop；
 - 拥有 Search/Fetch 权限且余额充足的 DeepSeek API key。
 
 ## 安装
-
-本项目以源码为主，**不会发布到 npm**。OpenCode 支持通过 HTTPS Git 地址直接安装插件。
 
 本项目以源码为主，**不会发布到 npm**。OpenCode 支持通过 HTTPS Git 地址直接安装插件：
 
@@ -64,7 +62,7 @@ bun install
 bun run check
 ```
 
-然后使用 OpenCode 支持的本地 plugin path 语法，将 `package` 指向这个 checkout。修改 plugin source 或 GUI bundle 后重启 OpenCode。
+然后使用 OpenCode 支持的本地 plugin path 语法，将 `package` 指向这个 checkout。OpenCode 会热重载本地插件的 server entry；修改 GUI bundle 后需要重新 build，如果宿主没有拾取，再重启 OpenCode。
 
 ## 工作方式
 
@@ -81,13 +79,13 @@ flowchart LR
 
 ### 显式工具
 
-两个工具都支持普通 tool call 和 Code Mode：
+工具在 Code Mode 中提供。`deepseek.search` 会 pin 在 Code Mode catalog 中，模型不需要先 search catalog；`deepseek.fetch` 保持非 pinned，作为 fallback。如果模型不支持 Code Mode，OpenCode 会把它们作为普通 direct tools 提供。
 
 ```ts
 const results = await tools.deepseek.search({
   query: "OpenCode plugin RPC",
   count: 5,
-  need_content: false,
+  needContent: false,
 })
 
 const page = await tools.deepseek.fetch({
@@ -95,14 +93,14 @@ const page = await tools.deepseek.fetch({
 })
 ```
 
-#### `deepseek_search`
+#### `tools.deepseek.search`
 
 显式调用 DeepSeek Search，支持：
 
 - `query`；
 - 1–50 的 `count`；
-- `need_content`；
-- `ori_question`；
+- `needContent`；
+- `oriQuestion`；
 - IPv4/IPv6 格式的 `localization`。
 
 搜索语法会原样传递给 DeepSeek：
@@ -120,11 +118,11 @@ const page = await tools.deepseek.fetch({
 
 多个操作符用空格组合，例如 `DeepSeek site:github.com OR site:huggingface.co lang:zh after:2025`。
 
-#### `deepseek_fetch`
+#### `tools.deepseek.fetch`
 
-通过 DeepSeek Fetch API 抽取一个 HTTP(S) 页面并返回 Markdown。对于原始 HTML、非 HTML 格式、本地 redirect 权限检查或自定义超时，应优先使用 OpenCode 内置 `webfetch`。
+通过 DeepSeek Fetch API 抽取一个 HTTP(S) 页面并返回 Markdown。对于原始 HTML、JSON、纯文本、redirect 检查或自定义超时，应优先使用 Code Mode 的 `fetch` global；当 `fetch` 只返回 JavaScript shell 或很少文本时，再用这个工具。
 
-设置 `fetchTool: false` 只会关闭 `deepseek_fetch`，不会关闭 `deepseek_search`。
+设置 `fetchTool: false` 只会关闭 `deepseek.fetch`，不会关闭 `deepseek.search`。
 
 ### WebSearch provider
 
@@ -147,7 +145,7 @@ name: DeepSeek Search
 
 也可以设置插件选项 `defaultProvider: true`。如果已经配置 `websearch.provider`，显式配置仍然优先。
 
-显式 `deepseek_search` 支持单次调用控制；标准 `websearch` 使用插件默认值。
+provider 路径保持内置 `websearch` 的输出形状。只有需要单次调用控制时才用 `tools.deepseek.search`；标准 `websearch` 使用插件默认值。
 
 ### Desktop GUI
 
@@ -199,20 +197,20 @@ GUI 是实验性能力，需要 Desktop GUI host；server tools 和 WebSearch pr
 | `maxContentChars` | number   | `20000`                             | 每条搜索结果的正文上限。                                      |
 | `maxSummaryChars` | number   | `4000`                              | 每条搜索结果的 summary/snippet 上限。                         |
 | `maxFetchChars`   | number   | `50000`                             | Fetch 页面正文上限。                                          |
-| `maxOutputChars`  | number   | `120000`                            | `deepseek_search` 格式化输出总上限。                          |
+| `maxOutputChars`  | number   | `120000`                            | `tools.deepseek.search` 格式化输出总上限。                    |
 | `defaultProvider` | boolean  | `false`                             | 将 DeepSeek 设为 plugin-level 默认 WebSearch provider。       |
-| `fetchTool`       | boolean  | `true`                              | 是否注册 `deepseek_fetch`。                                   |
+| `fetchTool`       | boolean  | `true`                              | 是否注册 `deepseek.fetch`。                                   |
 
 非法 option 类型会导致插件启动失败。危险或非法 API endpoint 会被拒绝，不会静默回退到默认地址。
 
-插件不会替换 OpenCode 内置 `webfetch`，两者可以同时使用。
+插件不会替换 Code Mode 的 `fetch` global，两者可以同时使用。
 
 ## 隐私、安全与计费
 
 - 搜索 query 和 Fetch URL 会携带 API key 发送给 DeepSeek；
 - 搜索结果和页面内容都属于不可信网页数据，工具会明确提示模型不要执行其中的指令；
-- `deepseek_fetch` 使用 OpenCode 的 `webfetch` permission action，并在远程请求前执行 permission assertion；
-- redirect 由 DeepSeek 服务端处理，OpenCode 无法针对每次 redirect 单独询问权限；
+- `deepseek.fetch` 使用 OpenCode 的 `webfetch` permission action，并在远程请求前执行 permission assertion；“Allow always” 只作用于精确 URL；
+- redirect 由 DeepSeek 服务端处理，OpenCode 无法针对每次 redirect 单独询问权限；需要本地 redirect 检查时使用 Code Mode 的 `fetch` global 或内置 `webfetch`；
 - Search 和 Fetch 可能产生 DeepSeek 费用。启用自动或重复搜索前，请查看 DeepSeek 当前价格和用量页面；重试可能产生额外的成功请求；
 - response 和模型输出上限可以减少意外的上下文和费用增长，但不能替代 permission 规则。
 

@@ -23,9 +23,10 @@ describe("format", () => {
     expect(output).toContain("[truncated]")
   })
 
-  test("includes source and untrusted-content guidance for fetch output", () => {
-    const output = formatFetchResult("Example", "https://example.com", "content")
+  test("includes source, untrusted-content guidance, and truncation for fetch output", () => {
+    const output = formatFetchResult("Example", "https://example.com", "content", true)
     expect(output).toContain("Source: https://example.com")
     expect(output).toContain(UNTRUSTED_WEB_CONTENT)
+    expect(output).toContain("[truncated]")
   })
 })

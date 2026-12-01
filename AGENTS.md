@@ -29,6 +29,10 @@ const journalPath = path.join(dir, "journal.json")
 const journal = await Bun.file(journalPath).json()
 ```
 
+### Effect
+
+Load the `effect` skill and check the installed `effect` package before hand-rolling anything Effect already owns. Use `effect/http` (`retryTransient`, `schemaBodyJson`, `filterStatusOk`), `Effect.retry` + `Schedule`, `Stream.limitBytes`, and `Schema.decodeUnknownEffect`. Keep one `effect` copy matching `@opencode/plugin` / `@opencode/schema`.
+
 ### Destructuring
 
 Avoid unnecessary destructuring. Use dot notation to preserve context.

@@ -5,7 +5,6 @@ import type { ResolvedOptions } from "../options.js"
 import { DeepSeek } from "../rpc.js"
 import type { ResolvedKey } from "./credential.js"
 import { fetch } from "./fetch.js"
-import { DeepSeekError } from "./http.js"
 import { providerID } from "./provider.js"
 import { search } from "./search.js"
 
@@ -61,19 +60,15 @@ export function registerRpc(
             maxContentChars: options.maxContentChars,
             maxSummaryChars: options.maxSummaryChars,
           }).pipe(
-            Effect.catchIf(
-              (error): error is DeepSeekError => error instanceof DeepSeekError,
-              (error) =>
-                Effect.fail(
-                  error.status === 429
-                    ? context.error("rate_limited", error.message, {
-                        ...(error.retryAfter === undefined ? {} : { retryAfter: error.retryAfter }),
-                      })
-                    : context.error("request_failed", error.message, {
-                        status: error.status,
-                        message: error.message,
-                      }),
-                ),
+            Effect.mapError((error) =>
+              error.status === 429
+                ? context.error("rate_limited", error.message, {
+                    ...(error.retryAfter === undefined ? {} : { retryAfter: error.retryAfter }),
+                  })
+                : context.error("request_failed", error.message, {
+                    status: error.status,
+                    message: error.message,
+                  }),
             ),
           )
 
@@ -110,15 +105,11 @@ export function registerRpc(
             maxRetries: options.maxRetries,
             maxFetchChars: options.maxFetchChars,
           }).pipe(
-            Effect.catchIf(
-              (error): error is DeepSeekError => error instanceof DeepSeekError,
-              (error) =>
-                Effect.fail(
-                  context.error("request_failed", error.message, {
-                    status: error.status,
-                    message: error.message,
-                  }),
-                ),
+            Effect.mapError((error) =>
+              context.error("request_failed", error.message, {
+                status: error.status,
+                message: error.message,
+              }),
             ),
           )
 

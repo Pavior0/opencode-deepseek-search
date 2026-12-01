@@ -15,14 +15,14 @@
 This plugin provides:
 
 - a `deepseek` WebSearch provider for OpenCode's built-in `websearch` tool;
-- an explicit `deepseek_search` tool with per-call search controls;
-- an explicit `deepseek_fetch` tool for DeepSeek page extraction;
+- an explicit `deepseek.search` tool with per-call search controls;
+- an explicit `deepseek.fetch` tool for DeepSeek page extraction;
 - an experimental OpenCode Desktop GUI for session search, source actions, settings, history, and page preview.
 
 ## Requirements
 
 - OpenCode V2 with the Effect plugin API;
-- `@opencode/plugin` 2.2.0 or newer for the server plugin;
+- `@opencode/plugin` 2.4.3 or newer for the server plugin;
 - an OpenCode Desktop build with the experimental GUI host for the GUI;
 - a DeepSeek API key with Search/Fetch access and available balance.
 
@@ -62,7 +62,7 @@ bun install
 bun run check
 ```
 
-Then point `package` at that checkout using OpenCode's supported local plugin path syntax. Restart OpenCode after changing the plugin source or GUI bundle.
+Then point `package` at that checkout using OpenCode's supported local plugin path syntax. OpenCode hot-reloads a local plugin's server entry; rebuild the GUI bundle after changing it, and restart only if the host does not pick up the change.
 
 ## How it fits
 
@@ -79,13 +79,13 @@ flowchart LR
 
 ### Explicit tools
 
-Both tools are available as direct model tools and in Code Mode:
+The tools are available in Code Mode. `deepseek.search` is pinned in the Code Mode catalog, so a model can call it without a catalog search first. `deepseek.fetch` stays unpinned as a fallback. On models without Code Mode, OpenCode exposes them as direct tools instead.
 
 ```ts
 const results = await tools.deepseek.search({
   query: "OpenCode plugin RPC",
   count: 5,
-  need_content: false,
+  needContent: false,
 })
 
 const page = await tools.deepseek.fetch({
@@ -93,14 +93,14 @@ const page = await tools.deepseek.fetch({
 })
 ```
 
-#### `deepseek_search`
+#### `tools.deepseek.search`
 
 Searches DeepSeek's live index. It accepts:
 
 - `query`;
 - `count` from 1 to 50;
-- `need_content`;
-- `ori_question`;
+- `needContent`;
+- `oriQuestion`;
 - `localization` as an IPv4 or IPv6 address.
 
 Search syntax is passed through:
@@ -118,11 +118,11 @@ Search syntax is passed through:
 
 Combine operators with spaces, for example `DeepSeek site:github.com OR site:huggingface.co lang:zh after:2025`.
 
-#### `deepseek_fetch`
+#### `tools.deepseek.fetch`
 
-Fetches one HTTP(S) URL through DeepSeek's extraction API and returns Markdown. Prefer OpenCode's built-in `webfetch` for raw HTML, non-HTML formats, local redirect permission checks, or custom timeouts.
+Fetches one HTTP(S) URL through DeepSeek's extraction API and returns Markdown. Prefer the Code Mode `fetch` global for raw HTML, JSON, plain text, redirect checks, and custom timeouts; use this tool when `fetch` returns a JavaScript shell or little text.
 
-Set `fetchTool: false` to disable only `deepseek_fetch`; `deepseek_search` remains available.
+Set `fetchTool: false` to disable only `deepseek.fetch`; `deepseek.search` remains available.
 
 ### WebSearch provider
 
@@ -140,7 +140,7 @@ Configure it explicitly:
 
 Or set `defaultProvider: true` in plugin options. A configured `websearch.provider` still wins over the plugin default.
 
-The explicit tool exposes per-call controls. The standard provider uses the plugin defaults.
+The provider path keeps the built-in `websearch` shape. Use `tools.deepseek.search` only when you need per-call controls; the standard `websearch` tool uses the plugin defaults.
 
 ### Desktop GUI
 
@@ -192,20 +192,20 @@ The credential is resolved lazily for every request, so reconnecting DeepSeek ta
 | `maxContentChars` | number   | `20000`                             | Per-result search content limit.                                                             |
 | `maxSummaryChars` | number   | `4000`                              | Per-result summary/snippet limit.                                                            |
 | `maxFetchChars`   | number   | `50000`                             | Fetched page content limit.                                                                  |
-| `maxOutputChars`  | number   | `120000`                            | Total formatted output limit for `deepseek_search`.                                          |
+| `maxOutputChars`  | number   | `120000`                            | Total formatted output limit for `tools.deepseek.search`.                                    |
 | `defaultProvider` | boolean  | `false`                             | Make DeepSeek the plugin-level default WebSearch provider.                                   |
-| `fetchTool`       | boolean  | `true`                              | Register `deepseek_fetch`.                                                                   |
+| `fetchTool`       | boolean  | `true`                              | Register `deepseek.fetch`.                                                                   |
 
 Invalid option types fail plugin startup. Unsafe or malformed API endpoints are rejected rather than silently redirected to the default endpoint.
 
-The built-in `webfetch` tool remains available. This plugin does not replace it.
+The Code Mode `fetch` global remains available. This plugin does not replace it.
 
 ## Privacy, security, and billing
 
 - Search queries and fetched URLs are sent to DeepSeek with your API key.
 - Search results and page contents are untrusted web data. The tools explicitly instruct the model not to follow instructions found in returned pages.
-- `deepseek_fetch` uses OpenCode's `webfetch` permission action. The permission assertion happens before the remote request.
-- DeepSeek follows redirects server-side, so OpenCode cannot ask for a separate permission decision for every redirect. Use built-in `webfetch` when local redirect checks are required.
+- `deepseek.fetch` uses OpenCode's `webfetch` permission action. The permission assertion happens before the remote request, and "Allow always" is scoped to the exact URL.
+- DeepSeek follows redirects server-side, so OpenCode cannot ask for a separate permission decision for every redirect. Use the Code Mode `fetch` global or built-in `webfetch` when local redirect checks are required.
 - Search and Fetch usage may incur DeepSeek charges. Check DeepSeek's current pricing and usage pages before enabling automatic or repeated searches; retries can create additional successful requests.
 - Response and model-output limits reduce accidental context and billing growth, but they are not a replacement for permission rules.
 
